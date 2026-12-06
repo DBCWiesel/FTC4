@@ -1,5 +1,7 @@
 # Was das Hersteller-Werkzeug preisgibt
 
+🇬🇧 [English](SD_TOOL.en.md) · 🇩🇪 Deutsch
+
 Das offizielle **SD_TOOL** (Ecodan SD tool, Ver. 8.02) bringt unter `Teigi/`
 seine eigenen Definitionstabellen mit. Sie beantworten zwei Fragen, die aus
 den Binärdateien allein nicht zu klären waren.

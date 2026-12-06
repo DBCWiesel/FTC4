@@ -1,130 +1,144 @@
 # FTC4-Analyzer
 
-Dekodierung der Mitsubishi-Ecodan-FTC4-Dateien von der SD-Karte:
-Konfiguration (`*.DAT`) und Betriebslogs (`*.LOG`), je 512 Byte.
+🇬🇧 English · 🇩🇪 [Deutsch](README.de.md)
+
+Tools and notes for the **Mitsubishi Ecodan FTC4 controller**:
+
+1. **Decode the SD card** — configuration (`*.DAT`) and operation logs
+   (`*.LOG`), 512 bytes each. This is the core of the repository.
+2. **CN105 observations and control via Home Assistant** — notes from
+   running the ESPHome firmware
+   **[gekkekoe/esphome-ecodan-hp](https://github.com/gekkekoe/esphome-ecodan-hp)**.
+   The CN105 protocol and decoding come from that project; this repository
+   does **not** develop the firmware.
+
+Plain Python 3.9+, no dependencies (only `rc_settings` needs `xlrd`).
+Code comments and command-line output are in German.
+
+## Contents
 
 ```
-src/decode_all.py                    ganzer Kartenabzug -> eine Textdatei
-src/ha_correlate.py                  Logfelder <-> Home-Assistant-Sensoren
-src/rc_settings.py                   Einstellungen anhand der Herstellertabelle
-src/dat_decoder.py                   SETTING/*.DAT: Records, Zeitprogramme
-src/log_decoder.py                   LOG/*.LOG: Report, Diff, Zeitreihe
-src/temperature_decoder.py           Rechenschicht: 0,5-°C-Kodierung
-tests/                               287 Tests
-docs/HOME_ASSISTANT.md               Werte aus HA holen und zuordnen
-docs/SD_TOOL.md                      was das Hersteller-Werkzeug preisgibt
-docs/DAT_FORMAT.md                   DAT-Format: Record-Struktur
-docs/LOG_FORMAT.md                   LOG-Format: Aufbau und Feldzuordnung
-docs/TEMPERATURE_DECODING.md         Temperaturkodierungen im Überblick
-docs/CN105.md                        CN105-Beobachtungen (Firmware gekkekoe)
-docs/REGELUNG.md                     Regelung über Home Assistant
-esphome/rueckfall.yaml               Rückfall im ESP bei HA-Ausfall
+src/decode_all.py                    whole card dump -> one text file
+src/log_decoder.py                   LOG/*.LOG: report, diff, time series
+src/dat_decoder.py                   SETTING/*.DAT: records, schedules
+src/rc_settings.py                   settings named via the vendor table
+src/ha_correlate.py                  log fields <-> Home Assistant sensors
+src/temperature_decoder.py           arithmetic layer: temperature encodings
+tools/ha_export.sh                   export sensor history from Home Assistant
+tests/                               287 tests
+
+docs/LOG_FORMAT.en.md                LOG format: layout and field mapping
+docs/DAT_FORMAT.en.md                DAT format: record structure
+docs/TEMPERATURE_DECODING.en.md      temperature encodings at a glance
+docs/SD_TOOL.en.md                   what the vendor tool reveals
+docs/HOME_ASSISTANT.en.md            get values from HA and map log fields
+docs/CN105.en.md                     CN105 observations (gekkekoe firmware)
+docs/REGELUNG.en.md                  control via Home Assistant
+esphome/rueckfall.yaml               ESP fallback when HA is down
 ```
 
-## CN105 und Regelung
+Every document exists in German (`*.md`) and English (`*.en.md`).
 
-Neben der SD-Karte liefert die FTC4 Live-Daten über die serielle
-Schnittstelle CN105. Dafür wird hier die ESPHome-Firmware
-[gekkekoe/esphome-ecodan-hp](https://github.com/gekkekoe/esphome-ecodan-hp)
-genutzt — Protokoll und Dekodierung stammen von dort, dieses Repository
-entwickelt sie nicht weiter. `docs/CN105.md` hält fest, was an einer FTC4 mit
-dieser Firmware beobachtet wurde, `docs/REGELUNG.md` beschreibt als
-Erfahrungsbericht die Regelung über Home Assistant.
-
-## Alles auf einmal
+## Quick start
 
 ```bash
-python3 -m src.decode_all /pfad/zum/kartenabzug -o ftc4.txt --csv reihe.csv
+git clone https://github.com/DBCWiesel/FTC4.git
+cd FTC4
+python3 -m src.decode_all /path/to/card-dump -o ftc4.txt --csv series.csv
 ```
 
-Läuft über `SETTING/` und `LOG/` und schreibt einen zusammenhängenden
-Klartext-Report: Konfiguration Record für Record, Logs als Zeitreihe mit
-veränderlichen und konstanten Feldern, plus erstes und letztes Log im Detail.
+The card dump is a copy of the FTC4's SD card with the folders `SETTING/` and
+`LOG/`. The result is one plain-text report: configuration record by record,
+logs as a time series with changing and constant fields, plus the first and
+last log in detail.
 
-## Einstellungen benennen
-
-Mit der Definitionstabelle aus dem Hersteller-Werkzeug:
+## Reading log files
 
 ```bash
-python3 -m src.rc_settings /pfad/SD_TOOL/Teigi/RCSetting_EN.xls data
+python3 -m src.log_decoder data/logs                      # plain-text report
+python3 -m src.log_decoder a.LOG b.LOG --diff             # changes only
+python3 -m src.log_decoder data/logs --csv series.csv     # time series for Excel/HA
+python3 -m src.log_decoder data/logs --json               # machine-readable
+python3 -m src.log_decoder a.LOG --names names.json       # your own field names
 ```
 
-Nennt je Eintrag Titel, Rohwert, erschlossenen Wert und dokumentierten Bereich.
-Siehe `docs/SD_TOOL.md`.
+A directory is read at its own level only, not recursively, so pass the day
+folders one by one. The 512-byte logs contain a timestamp, a checksum and
+temperatures in two encodings (`LE16/100` and `byte/2−40`). `TEST.LOG` is just
+the SD card write test and is skipped.
+Details: [`docs/LOG_FORMAT.en.md`](docs/LOG_FORMAT.en.md).
 
-## Felder benennen
-
-Welcher Offset welcher Sensor ist, steht nicht fest. Wer ein ESPHome-Modul an
-der Wärmepumpe hat, bekommt die Zuordnung automatisch:
-
-```bash
-python3 -m src.ha_correlate ha.json data/logs --namen namen.json
-python3 -m src.log_decoder data/logs --names namen.json
-```
-
-Der Zeitversatz zwischen HA (UTC) und FTC4 (Ortszeit) wird selbst bestimmt.
-Wie man den Verlauf aus Home Assistant exportiert: `docs/HOME_ASSISTANT.md`.
-
-## Konfigurationsdateien lesen
+## Reading configuration files
 
 ```bash
-python3 -m src.dat_decoder data                 # alle DAT-Dateien
+python3 -m src.dat_decoder data                 # all DAT files
 python3 -m src.dat_decoder data/HT\&CL.DAT --alle
 python3 -m src.dat_decoder data --json
 ```
 
-## Logdateien lesen
+(`--alle` = all records.) Details: [`docs/DAT_FORMAT.en.md`](docs/DAT_FORMAT.en.md).
+
+## Naming settings
+
+With the definition table shipped with the vendor's SD_TOOL:
 
 ```bash
-python3 -m src.log_decoder data/logs                      # Klartext-Report
-python3 -m src.log_decoder a.LOG b.LOG --diff             # nur die Änderungen
-python3 -m src.log_decoder data/logs --csv reihe.csv      # Zeitreihe für Excel/HA
-python3 -m src.log_decoder data/logs --json               # maschinenlesbar
-python3 -m src.log_decoder a.LOG --names namen.json       # eigene Feldnamen
+pip install xlrd
+python3 -m src.rc_settings /path/SD_TOOL/Teigi/RCSetting_EN.xls data
 ```
 
-Die 512-Byte-Logs enthalten Zeitstempel, Prüfsumme und Temperaturen in zwei
-Kodierungen (`LE16/100` und `Byte/2−40`). `TEST.LOG` ist nur der
-SD-Karten-Schreibtest und wird übersprungen. Welcher Offset welcher Sensor
-ist, steht **nicht** fest — `--diff` und `--csv` sind die Werkzeuge, um das
-gegen das FTC4-Display zu ermitteln, siehe `docs/LOG_FORMAT.md`.
+Lists title, raw value, derived value and documented range for each entry.
+Details: [`docs/SD_TOOL.en.md`](docs/SD_TOOL.en.md).
 
-## DAT-Dateien
+## Mapping log fields via Home Assistant
 
+If you have an ESPHome module on the heat pump, the log fields can be matched
+against the HA sensors automatically:
+
+```bash
+python3 -m src.ha_correlate ha.json data/logs --namen names.json
+python3 -m src.log_decoder data/logs --names names.json
+```
+
+The time offset between HA (UTC) and the FTC4 (local time) is detected
+automatically. Exporting from HA: [`docs/HOME_ASSISTANT.en.md`](docs/HOME_ASSISTANT.en.md).
+
+## Converting temperatures (Python)
 
 ```python
+from pathlib import Path
 from src.temperature_decoder import TemperatureDecoder
 
-# 0.5-Grad-Schritte
-TemperatureDecoder.decode_0_5_degree_steps(0x4c)   # -> 38.0
-TemperatureDecoder.encode_0_5_degree_steps(38.0)   # -> 76
+TemperatureDecoder.decode_setpoint(0x4C)    # setpoint LO/2 − 20 -> 18.0
+TemperatureDecoder.decode_outdoor(90)       # outdoor  LO/2 − 40 -> 5.0
+TemperatureDecoder.encode_setpoint(18.0)    # -> 76
 
-# Sollwerte aus HT_CL.DAT
-data = Path("data/HT_CL.DAT").read_bytes()
+data = Path("data/HT&CL.DAT").read_bytes()
 TemperatureDecoder.extract_setpoints(data)
-# {'heating_setpoint': 38.0, 'cooling_setpoint': 12.0}
-
-# Mit Herkunft und Plausibilitätsbewertung
+# {'ht_cl_r02': 18.0, 'ht_cl_r03': 30.0, ...}  neutral keys per record
 TemperatureDecoder.validate_setpoints(data)
 # {'ok': True, 'issues': [], 'setpoints': {...}}
 ```
 
-Das Modul ist abhängigkeitsfrei und arbeitet direkt auf `bytes`. Ein
-`FTC4Analyzer`-Puffer lässt sich unverändert durchreichen:
+Command line: `python3 -m src.temperature_decoder data/HT\&CL.DAT` first checks
+the decoding against known device values, then lists setpoints and offsets
+that look like temperatures. Details:
+[`docs/TEMPERATURE_DECODING.en.md`](docs/TEMPERATURE_DECODING.en.md).
 
-```python
-TemperatureDecoder.extract_setpoints(analyzer.files["HT_CL.DAT"])
-```
+## CN105 and control via Home Assistant
 
-## CLI
+Besides the SD card, the FTC4 provides live data on its CN105 serial port.
+Here the firmware
+[gekkekoe/esphome-ecodan-hp](https://github.com/gekkekoe/esphome-ecodan-hp)
+runs on an ESP32-S3 for that.
 
-```bash
-python3 -m src.temperature_decoder data/HT_CL.DAT
-```
-
-Validiert zuerst die Dekodierung gegen die bekannten Gerätewerte, gibt dann
-die Sollwerte aus und listet alle temperaturverdächtigen Offsets — das
-Werkzeug, um die Offset-Hypothesen zu prüfen.
+- [`docs/CN105.en.md`](docs/CN105.en.md) — what was observed on one FTC4 with
+  this firmware: which panel values are transmitted, what can be written,
+  pitfalls when capturing.
+- [`docs/REGELUNG.en.md`](docs/REGELUNG.en.md) — field report: underfloor
+  heating without short-cycle stops, blocking via IN1, DHW planning.
+- [`esphome/rueckfall.yaml`](esphome/rueckfall.yaml) — fallback in the ESP
+  when Home Assistant is down (comments in German).
 
 ## Tests
 
@@ -133,32 +147,34 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Tests gegen echte Gerätedaten (`TestAgainstRealDeviceData`,
-`TestAgainstRealLogs`) laufen automatisch mit, sobald die Dateien lokal unter
-`data/` bzw. `data/logs/` liegen; sonst werden sie übersprungen.
+Tests against real device data (`TestAgainstRealDeviceData`,
+`TestAgainstRealLogs`) run automatically once the files are present locally in
+`data/` or `data/logs/`; otherwise they are skipped. The DAT and LOG files
+themselves are excluded from the repository via `.gitignore`.
 
-## Status der Hypothesen
+## What is known
 
-| Aussage | Status |
-|---------|--------|
-| Prüfsumme: Summe aller 512 Byte = 0 mod 256, in DAT **und** LOG | bestätigt an 484 Dateien |
-| DAT: 3-Byte-Records `[TYP][HI][LO]` | bestätigt, 11/11 Dateien |
-| DAT: Typ `0f` mit HI=0 = Einzelwert; in HT&CL.DAT °C in 0,5-Schritten | bestätigt gegen Gerätewerte |
-| DAT: `ff ff` = nicht belegter Eintrag | bestätigt |
-| DAT: 35 Zeitfenster je SCH-Datei = 7 Tage × 5 | bestätigt |
-| LOG: Zeitstempel `YY MM DD HH MM`, Mitternacht als Stunde 24 | bestätigt an 473 Logs |
-| LOG: `LE16/100` und `Byte/2−40` als Temperatur | bestätigt gegen HA-Sensoren |
-| LOG: 13 Temperaturspalten + 7 Digitaleingänge benannt | Herstellertabelle, 11 davon gegengeprüft |
-| DAT: Typ `03`/`04` = BCD-Zahl bzw. BCD-Uhrzeit | bestätigt an 9 Werten |
-| DAT: Sollwert-Temperatur = `LO/2 − 20`, außen `LO/2 − 40` | bestätigt gegen den Hersteller-Export |
-| DAT: `celsius = raw * 0.5` aus den Projektunterlagen | **widerlegt**, 20 K zu hoch |
-| LOG: 20 benannte Spalten gegen den Hersteller-Export | exakt gleich über 471 Zeitpunkte |
-| DAT: Byte-Nummern der Herstellertabelle sind Vielfache von 3 | bestätigt |
-| Sollwerte in HT&CL.DAT auf Offset `0x02`/`0x04` | **widerlegt** |
-| Bedeutung der übrigen Log-Felder und aller DAT-Records | **offen** |
-| Kodierung der Typ-`06`-Zeitfenster | **offen** |
+| Statement | Status |
+|-----------|--------|
+| Checksum: sum of all 512 bytes = 0 mod 256, in DAT **and** LOG | confirmed on 484 files |
+| DAT: 3-byte records `[TYPE][HI][LO]` | confirmed, 11/11 files |
+| DAT: byte numbers in the vendor table are multiples of 3 | confirmed |
+| DAT: type `0f` with HI=0 = single value | confirmed against device values |
+| DAT: setpoint temperature = `LO/2 − 20`, outdoor `LO/2 − 40` | confirmed against the vendor export |
+| DAT: type `03`/`04` = BCD number / BCD time | confirmed on 9 values |
+| DAT: `ff ff` = unused entry | confirmed |
+| DAT: 35 time slots per SCH file = 7 days × 5 | confirmed |
+| LOG: timestamp `YY MM DD HH MM`, midnight as hour 24 | confirmed on 473 logs |
+| LOG: `LE16/100` and `byte/2−40` as temperature | confirmed against HA sensors |
+| LOG: 13 temperature columns + 7 digital inputs named | vendor table, 11 of them cross-checked |
+| LOG: 20 named columns against the vendor export | identical over 471 timestamps |
+| DAT: `celsius = raw * 0.5` (earlier assumption) | **disproved**, 20 K too high |
+| DAT: setpoints in HT&CL.DAT at offset `0x02`/`0x04` (earlier assumption) | **disproved** |
+| Meaning of the remaining log fields and most DAT records | **open** |
+| Encoding of type `06` time slots and type `02` heating-curve points | **open** |
 
-Details und Verifikationsverfahren: `docs/DAT_FORMAT.md` und `docs/LOG_FORMAT.md`.
+## Disclaimer
 
-Die DAT- und LOG-Dateien selbst sind über `.gitignore` vom Repository
-ausgeschlossen — sie gehören lokal nach `data/` bzw. `data/logs/`.
+Unofficial hobby project, not affiliated with Mitsubishi Electric. Use at your
+own risk — especially when writing files back to the SD card or interfering
+with the heat pump controller.
