@@ -1,13 +1,15 @@
 # Werte aus Home Assistant holen und Logfelder zuordnen
 
+🇬🇧 [English](HOME_ASSISTANT.en.md) · 🇩🇪 Deutsch
+
 Die FTC4-Logs sagen, welche Zahl auf welchem Byte steht — aber nicht, was sie
 bedeutet. Ein ESPHome-Modul an der Wärmepumpe liefert genau die fehlende
 Referenz: benannte Sensoren mit Zeitstempel. Beide Reihen übereinandergelegt
 ergeben die Zuordnung.
 
 Wichtig: **derselbe Zeitraum**. Der vorliegende Abzug deckt 09.09.2026 22:36
-bis 10.09.2026 06:26 ab. Der HA-Recorder hält standardmäßig 10 Tage vor, das
-Fenster ist also noch abrufbar.
+bis 10.09.2026 06:26 ab. Der HA-Recorder hält standardmäßig 10 Tage vor, also ein
+Zeitfenster aus den letzten Tagen wählen.
 
 ## Schritt 1 — Welche Sensoren hast du überhaupt?
 
@@ -68,6 +70,9 @@ curl -sS -H "Authorization: Bearer $TOKEN" \
 `minimal_response` wird unterstützt — der Parser zieht die dort weggelassene
 `entity_id` selbst nach.
 
+Das Skript `tools/ha_export.sh` erledigt dasselbe für ein Gerät, auch direkt
+auf Home Assistant OS.
+
 ### Alternative ohne Kommandozeile
 
 **Verlauf** im Seitenmenü → Zeitraum und Entitäten wählen → Menü rechts oben →
@@ -110,7 +115,7 @@ Treffern. Falls du ihn kennst: `--utc-offset 2`.
 Die Ausgabe hat drei Teile:
 
 **Zugeordnet** — Sensor und Logfeld laufen deckungsgleich. Die Güte `hoch`
-heißt: das Feld bewegt sich und der Verlauf passt. `schwach (Reihe konstant)`
+heißt: das Feld bewegt sich und der Verlauf passt. `schwach (beide Reihen konstant)`
 heißt: beide standen die ganze Zeit auf demselben Wert — das kann Zufall sein.
 
 **Gleichlauf mit Versatz** — gleicher Verlauf, konstant daneben. Typisch für

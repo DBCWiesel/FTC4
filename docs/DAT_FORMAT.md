@@ -1,5 +1,7 @@
 # FTC4-Konfigurationsdateien (*.DAT)
 
+🇬🇧 [English](DAT_FORMAT.en.md) · 🇩🇪 Deutsch
+
 Nachgewiesen an einem vollständigen SD-Karten-Abzug: **11 von 11 Dateien**
 (`DHW`, `HOL`, `HT&CL`, `INIT`, `SCH_1`–`SCH_5`, `SER_1`, `SER_2`).
 
@@ -142,8 +144,8 @@ zeigt jetzt auf die Record-Positionen `3 × Recordnummer + 2`.
 
 ## Was NICHT nachgewiesen ist
 
-- **Welcher Record welche Einstellung ist.** Dass Record 3 in HT&CL.DAT 50 °C
-  trägt, ist sicher; ob das der Warmwasser-Sollwert oder eine
+- **Welcher Record welche Einstellung ist.** Dass Record 3 in HT&CL.DAT 30 °C
+  trägt (nach alter Formel als 50 °C gelesen), ist sicher; ob das der Warmwasser-Sollwert oder eine
   Vorlauf-Obergrenze ist, nicht.
 - Die Bedeutung der Typen `01`, `02`, `03`, `04`, `05`, `07`, `08`, `09`.
 - Das Kodierschema der Typ-`06`-Zeitfenster.

@@ -1,5 +1,7 @@
 # Regelung über Home Assistant — Erfahrungsbericht
 
+🇬🇧 [English](REGELUNG.en.md) · 🇩🇪 Deutsch
+
 Ein Beispiel, wie eine FTC4 mit Fußbodenheizung aus Home Assistant geführt
 werden kann. Schnittstelle zur Wärmepumpe ist die ESPHome-Firmware
 **[gekkekoe/esphome-ecodan-hp](https://github.com/gekkekoe/esphome-ecodan-hp)**.
