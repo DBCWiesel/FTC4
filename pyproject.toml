@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ftc4-analyzer"
 version = "0.1.0"
-description = "Dekodierung von Mitsubishi-Ecodan-FTC4-Konfigurationsdateien"
+description = "Decoder for Mitsubishi Ecodan FTC4 SD card files (DAT/LOG)"
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = []

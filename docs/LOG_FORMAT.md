@@ -1,5 +1,7 @@
 # FTC4-Logdateien (*.LOG)
 
+🇬🇧 [English](LOG_FORMAT.en.md) · 🇩🇪 Deutsch
+
 Nachgewiesen an **473 echten Logs** eines vollständigen SD-Karten-Abzugs
 (09.09.2026 22:36 bis 10.09.2026 06:26, ein Log je Minute) sowie an `TEST.LOG`.
 
@@ -129,7 +131,7 @@ Hersteller unbenannt. Dass `0x06d` durchgehend denselben Wert wie der
 Speicherfühler trägt, bleibt eine Beobachtung — auch das Beispiel-Log des
 Herstellers zeigt es so — aber kein Name.
 
-## Beobachteter Verlauf## Beobachteter Verlauf über die Nacht
+## Beobachteter Verlauf über die Nacht
 
 Aus 473 Logs, rein deskriptiv — keine Feldzuordnung, nur was die Zahlen tun:
 
@@ -151,12 +153,13 @@ zwei Auflösungen (LE16/100 und Byte/2−40).
 
 ## Was NICHT nachgewiesen ist
 
-**Welcher Offset welcher Sensor bzw. welche Einstellung ist.** Zwei Logs mit
-84 Minuten Abstand reichen für die Struktur, nicht für die Zuordnung. Die
-Feldnamen im Decoder (`soll01`, `rec03_wert`) sind bewusst neutrale
-Platzhalter.
+Die Fühler aus der Tabelle „Zugeordnete Felder“ sind über die
+Herstellertabelle benannt. **Offen ist die Bedeutung aller übrigen Felder.**
+Die Schlüssel im Decoder (`soll01`, `rec03_wert`) bleiben deshalb neutrale
+Platzhalter; benannte Felder tragen ihren Namen als `label`.
 
-Beobachtungen ohne Interpretation:
+Beobachtungen ohne Interpretation (aus den ersten beiden Logs mit 84 Minuten
+Abstand):
 
 - `0x58` = 60,00 °C, in beiden Dateien unverändert
 - `0x54` = 35,00 °C, `0x56` = 43,00 °C, unverändert

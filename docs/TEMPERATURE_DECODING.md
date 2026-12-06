@@ -1,107 +1,111 @@
 # Temperatur-Dekodierung FTC4
 
-Stand der Hypothesen zur Temperaturkodierung in den 512-Byte-DAT-Dateien der
-Mitsubishi-Ecodan-FTC4-Steuerung, und wie sie am Geraet verifiziert werden.
+🇬🇧 [English](TEMPERATURE_DECODING.en.md) · 🇩🇪 Deutsch
 
-## 1. Kodierung: 0.5-Grad-Schritte
+Überblick, wie die FTC4 Temperaturen kodiert — in den DAT- und LOG-Dateien
+der SD-Karte und, zum Vergleich, auf der CN105-Schnittstelle. Die
+Rechenschicht dazu ist `src/temperature_decoder.py`.
 
+## 1. Die Kodierungen
+
+| Wo | Kodierung | Formel | Auflösung | Bereich | Status |
+|----|-----------|--------|-----------|---------|--------|
+| DAT, Typ `0f`, Sollwert (Raum, Vorlauf, Warmwasser) | 1 Byte | `LO / 2 − 20` | 0,5 °C | −20 … +107,5 °C | bestätigt gegen Hersteller-Export |
+| DAT, Typ `0f`, Außentemperatur | 1 Byte | `LO / 2 − 40` | 0,5 °C | −40 … +87,5 °C | bestätigt gegen Hersteller-Export |
+| DAT, Typ `0f`, Zähler/Minuten/Auswahl | 1 Byte | `LO` direkt | 1 | 0 … 255 | bestätigt |
+| DAT, Typ `03` / `04` | BCD | 4 Ziffern, 1 Nachkommastelle / Uhrzeit | — | — | bestätigt an 9 Werten |
+| LOG, Messwerte | LE16 | `wert / 100` | 0,01 °C | 0 … 655,35 °C | bestätigt gegen HA-Sensoren |
+| LOG, Außentemperatur u. a. | 1 Byte | `byte / 2 − 40` | 0,5 °C | −40 … +87,5 °C | bestätigt gegen HA-Sensoren |
+| CN105 (zum Vergleich) | 2 Byte BE bzw. 1 Byte | `wert / 100` bzw. `(byte − 40) / 2` | — | — | siehe [`CN105.md`](CN105.md) |
+
+DAT- und LOG-Dateien verwenden also **verschiedene** Kodierungen. Details:
+[`DAT_FORMAT.md`](DAT_FORMAT.md), [`LOG_FORMAT.md`](LOG_FORMAT.md).
+
+Im Code:
+
+```python
+TemperatureDecoder.decode_setpoint(0x4C)        # 18.0  (LO/2 − 20)
+TemperatureDecoder.decode_outdoor(90)           # 5.0   (LO/2 − 40)
+TemperatureDecoder.encode_setpoint(18.0)        # 76
+TemperatureDecoder.decode_0_5_degree_steps(76)  # 38.0  nur Skalierung, ohne Nullpunkt
 ```
-celsius = raw_value * 0.5
+
+`decode_0_5_degree_steps()` ist bewusst nur die Skalierung `raw × 0,5`. Wer
+eine Temperatur will, nimmt `decode_setpoint()` oder `decode_outdoor()`.
+
+## 2. Widerlegte frühere Annahmen
+
+Die ursprünglichen Projektunterlagen gingen von anderen Werten aus. Beide
+Annahmen sind an echten Daten widerlegt und hier nur noch der Nachvollziehbarkeit
+halber aufgeführt:
+
+| Frühere Annahme | Tatsächlich |
+|-----------------|-------------|
+| `celsius = raw × 0,5`, „belegt“ durch `0x4c` = 38 °C, `0x64` = 50 °C, `0x5a` = 45 °C | Nullpunkt fehlte: 18 / 30 / 25 °C, durchgängig 20 K zu hoch. Die drei Werte waren eine Annahme, keine Ablesung. |
+| Sollwerte in `HT_CL.DAT` auf Offset `0x02` (Heizen) und `0x04` (Kühlen) | Datei heißt `HT&CL.DAT`; auf `0x02`/`0x04` stehen Nullbytes der Records 0 und 1. Werte liegen auf `3 × Recordnummer + 2`. |
+| Prüfsumme der DAT-Dateien „nicht untersucht“ | Byte `0x1ff`, Summe aller 512 Byte = 0 mod 256, bestätigt an DAT und LOG. |
+
+`TemperatureDecoder.KNOWN_VALUES` trägt heute die korrigierten Werte
+(`0x4c` → 18,0, `0x64` → 30,0, `0x5a` → 25,0 °C); sie werden bei jedem Testlauf
+und jedem CLI-Aufruf geprüft.
+
+## 3. Sollwerte in HT&CL.DAT
+
+`TemperatureDecoder.HT_CL_SETPOINTS` liest die Records 2, 3, 4, 5, 6, 10, 11
+und 12 mit neutralen Schlüsseln (`ht_cl_r02` …). **Welcher Record welche
+Einstellung ist** (Heizen, Kühlen, Warmwasser, Grenzen), ist nicht nachgewiesen.
+
+```python
+data = Path("data/HT&CL.DAT").read_bytes()
+TemperatureDecoder.extract_setpoints(data)
+TemperatureDecoder.extract_setpoints_detailed(data)  # mit Rohwert, Konfidenz, Plausibilität
+TemperatureDecoder.validate_setpoints(data)
 ```
 
-Belegt durch drei am Geraet abgelesene Referenzwerte:
+Jeder dekodierte Wert trägt ein `plausible`-Flag; `alternatives` zeigt
+denselben Offset unter anderen Lesarten.
 
-| Rohwert (hex) | Rohwert (dez) | Temperatur |
-|---------------|---------------|------------|
-| `0x4c`        | 76            | 38.0 °C    |
-| `0x64`        | 100           | 50.0 °C    |
-| `0x5a`        | 90            | 45.0 °C    |
+## 4. Einen Record am Gerät zuordnen
 
-Diese Werte stehen in `TemperatureDecoder.KNOWN_VALUES` und werden bei jedem
-Testlauf sowie bei jedem CLI-Aufruf geprüft.
-
-**Status: bestätigt** für die drei Referenzwerte. Der darstellbare Bereich
-eines vorzeichenlosen Bytes ist damit 0.0 – 127.5 °C, die Auflösung 0.5 °C.
-
-Offen bleibt, ob einzelne Felder stattdessen 1 °C je Rohwert verwenden
-(`decode_direct_celsius`) — für Werte ≥ 64 lassen sich beide Hypothesen an
-einem einzelnen Messpunkt nicht unterscheiden, wenn der Anzeigewert doppelt so
-groß wie plausibel ist.
-
-## 2. Sollwert-Offsets in HT_CL.DAT
-
-**Status: unbestätigte Hypothese.** Aus `docs/FORMAT.md` übernommen:
-
-| Schlüssel          | Offset | Kodierung | Plausibilitätsfenster |
-|--------------------|--------|-----------|-----------------------|
-| `heating_setpoint` | `0x02` | `u8`      | 20 – 60 °C            |
-| `cooling_setpoint` | `0x04` | `u8`      | 5 – 30 °C             |
-
-Auch die Byte-Breite ist offen: die Formatanalyse liest an `0x02` teilweise
-16 Bit little-endian (`data[2:4]`). Solange das High-Byte `0x00` ist, liefern
-`u8` und `u16le` identische Werte — der Unterschied fällt erst auf, wenn das
-Folgebyte belegt ist. `extract_setpoints_detailed()` gibt deshalb zu jedem
-Sollwert unter `alternatives` die anderen Lesarten mit aus.
-
-Jeder dekodierte Wert trägt ein `plausible`-Flag. Ein `False` bedeutet in
-aller Regel: Offset oder Byte-Breite der Hypothese stimmen nicht.
-
-## 3. Verifikation am Gerät
-
-Verfahren, um einen Offset von "Hypothese" auf "bestätigt" zu heben:
-
-1. Am FTC4-Bedienteil einen **markanten** Sollwert einstellen — einen, der im
-   Rest der Datei unwahrscheinlich ist, z. B. 41.5 °C (Rohwert `0x53`, 83).
-2. Konfiguration auf SD-Karte sichern, `HT_CL.DAT` nach `data/` kopieren.
-3. Scannen:
+1. Am FTC4-Bedienteil einen **markanten** Sollwert einstellen, z. B. 41,5 °C
+   (Rohwert `encode_setpoint(41.5)` = 123).
+2. Konfiguration auf SD-Karte sichern, `HT&CL.DAT` nach `data/` kopieren.
+3. Vorher/Nachher vergleichen:
 
    ```bash
-   python3 -m src.temperature_decoder data/HT_CL.DAT
+   python3 -m src.dat_decoder data/HT\&CL.DAT --alle > vorher.txt
+   # Wert am Gerät ändern (z. B. auf 42,0 °C), neu sichern
+   python3 -m src.dat_decoder neu/HT\&CL.DAT --alle > nachher.txt
+   diff vorher.txt nachher.txt
    ```
 
-   oder gezielt:
+   Der Record, der sich **genau um einen Rohwert-Schritt** geändert hat, ist
+   der gesuchte.
+4. Optional: Offset im Layout eintragen, Schlüssel wie in `HT_CL_SETPOINTS`:
 
    ```python
-   from src.temperature_decoder import TemperatureDecoder
-
-   data = Path("data/HT_CL.DAT").read_bytes()
-   for c in TemperatureDecoder.find_temperature_candidates(data, valid_range=(41.0, 42.0)):
-       print(c.as_dict())
-   ```
-
-4. Den Sollwert um einen bekannten Betrag ändern (z. B. auf 42.0 °C), Schritt 2–3
-   wiederholen und die Offsets vergleichen. Der Offset, der sich **genau um 1
-   Rohwert-Schritt** geändert hat, ist der gesuchte — nur die Kombination aus
-   beiden Läufen schließt Zufallstreffer aus.
-5. Offset eintragen und Konfidenz hochstufen:
-
-   ```python
-   specs = TemperatureDecoder.with_offsets(heating_setpoint=0x06)
+   specs = TemperatureDecoder.with_offsets(ht_cl_r03=0x0B)
    TemperatureDecoder.extract_setpoints(data, specs)
    ```
 
-   Bei dauerhafter Bestätigung `HT_CL_SETPOINTS` im Modul anpassen und
-   `confidence="confirmed"` setzen.
-6. `data/HT_CL.DAT` liegen lassen — die Tests der Klasse
-   `TestAgainstRealDeviceData` laufen dann automatisch mit statt zu skippen.
+**Achtung:** `find_temperature_candidates()` rechnet nur mit der Skalierung
+(`raw × 0,5`, ohne Nullpunkt). Für Sollwerte deshalb den Suchbereich um 20 K
+nach oben verschieben, z. B. `valid_range=(61.0, 62.0)` für 41–42 °C.
 
-## 4. Rückschreiben auf das Gerät
+## 5. Zurückschreiben auf die SD-Karte
 
-`encode_0_5_degree_steps()` und `encode_to_bytes()` erzeugen die Rohbytes zu
-einer Temperatur. Der Roundtrip ist für alle 256 Byte-Werte getestet.
+`encode_setpoint()` und `encode_to_bytes()` erzeugen die Rohbytes zu einer
+Temperatur; `FTC4DatFile.expected_checksum()` (`src/dat_decoder.py`) liefert
+das passende Prüfsummenbyte.
 
-Vor dem Zurückschreiben auf die SD-Karte gilt:
-
-- Nur Offsets beschreiben, deren Bedeutung nach Abschnitt 3 **bestätigt** ist.
+- Nur Records beschreiben, deren Bedeutung nach Abschnitt 4 **bestätigt** ist.
 - Original der DAT-Datei sichern.
-- Ob die FTC4 eine Prüfsumme über die Datei bildet, ist **nicht untersucht**.
-  Ein geänderter Wert ohne passende Prüfsumme kann von der Steuerung verworfen
-  werden — oder Schlimmeres. Erst am Gerät verifizieren, dann automatisieren.
+- Ob und wie die FTC4 eine geänderte Datei übernimmt, ist **nicht getestet**.
+  Erst am Gerät verifizieren, dann automatisieren.
 
-## 5. Offene Fragen
+## 6. Offene Fragen
 
-- Prüfsumme/CRC über die 512 Byte? (nicht untersucht)
-- Vorzeichenbehaftete Felder für Außentemperatur/Offsets? `s8`/`s16le` sind im
-  Decoder vorbereitet, aber in HT_CL.DAT noch nicht nachgewiesen.
-- DHW.DAT: Sollwert-Format unklar (evtl. Prozent statt Temperatur).
-- Ob 0.5-Grad-Schritte auch außerhalb von HT_CL.DAT gelten, ist offen.
+- Welcher Record in `HT&CL.DAT` und `DHW.DAT` welche Einstellung ist.
+- Kodierung der Typ-`02`-Records (Heizkurven-Stützpunkte) und der
+  Typ-`06`-Zeitfenster.
+- Ob andere Firmware-Stände dieselben Kodierungen verwenden.
