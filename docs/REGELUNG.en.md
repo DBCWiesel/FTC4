@@ -18,6 +18,25 @@ already has a high number of starts over its lifetime. The heat pump should
 only switch off at the end of a run. Stops that cannot be avoided, and are
 fine, are defrosts (~1 min) and the switch-over between DHW and heating.
 
+## Why via Home Assistant
+
+Written from the perspective of a master heating installer (German
+"SHK-Meister"). The heat pump came with the house I bought and, like many
+installations, is oversized for the actual heat demand. Out of the box it
+therefore cycled a lot.
+
+For such a system, control via Home Assistant is in my view the best
+approach:
+
+- Changes to the logic are quick to make and test, without the service menu
+  and without a service technician on site.
+- It allows economical operation with far fewer starts (no short-cycling),
+  without rebuilding the hydraulics or replacing the unit.
+
+Many people probably have the same problem with an oversized heat pump. The
+building blocks below can be transferred to other FTC-based systems;
+thresholds and limits have to be adapted to your own installation.
+
 ## Building blocks
 
 ### 1. Flow temperature mode instead of the compensation curve
