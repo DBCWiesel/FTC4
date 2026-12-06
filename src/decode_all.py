@@ -27,6 +27,7 @@ from src.log_decoder import (
     LOG_LAYOUT,
     FTC4Log,
     LogDecodeError,
+    unique_paths,
     write_csv,
 )
 from src.log_decoder import render_text as render_log
@@ -42,11 +43,13 @@ def find_files(root: "str | Path") -> Tuple[List[Path], List[Path], List[Path]]:
         die nicht 512 Byte gross ist -- das ist die Kartentestdatei TEST.LOG.
     """
     base = Path(root)
-    dats = sorted(p for p in base.rglob("*.DAT") if p.is_file())
-    dats += sorted(p for p in base.rglob("*.dat") if p.is_file())
+    dats = unique_paths(
+        sorted(p for p in base.rglob("*.DAT") if p.is_file())
+        + sorted(p for p in base.rglob("*.dat") if p.is_file())
+    )
     logs: List[Path] = []
     tests: List[Path] = []
-    for path in sorted(base.rglob("*.LOG")) + sorted(base.rglob("*.log")):
+    for path in unique_paths(sorted(base.rglob("*.LOG")) + sorted(base.rglob("*.log"))):
         if not path.is_file():
             continue
         (logs if path.stat().st_size == 512 else tests).append(path)
