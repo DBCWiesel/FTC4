@@ -18,6 +18,24 @@ Anlage über die Laufzeit schon hoch ist. Die WP soll nur am Ende eines Laufs
 ausgehen. Nicht vermeidbar und gewollt bleiben Stopps beim Abtauen (~1 min)
 und beim Umschalten zwischen Warmwasser und Heizen.
 
+## Warum über Home Assistant
+
+Geschrieben aus Sicht eines SHK-Meisters. Die Wärmepumpe war beim Kauf des
+Hauses schon eingebaut und ist, wie viele Anlagen, für den tatsächlichen
+Wärmebedarf zu groß ausgelegt. Ab Werk taktete sie deshalb häufig.
+
+Für eine solche Anlage ist die Regelung über Home Assistant aus meiner Sicht
+der beste Weg:
+
+- Änderungen an der Logik sind schnell gemacht und getestet, ohne Servicemenü
+  und ohne Fachbetrieb vor Ort.
+- Sie erlaubt einen wirtschaftlichen Betrieb mit deutlich weniger Starts
+  (kein Takten), ohne die Hydraulik umzubauen oder das Gerät zu tauschen.
+
+Das Problem einer zu groß ausgelegten Wärmepumpe dürften viele haben. Die
+Bausteine unten lassen sich auf andere Anlagen mit FTC übertragen; Schwellen
+und Grenzwerte müssen an die eigene Anlage angepasst werden.
+
 ## Bausteine
 
 ### 1. Betriebsart Vorlauftemperatur statt Heizkurve
