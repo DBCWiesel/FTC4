@@ -1,0 +1,114 @@
+# ---------------------------------------------------------------
+# Rückfallebene bei Ausfall von Home Assistant
+#
+# Ergänzung zur Firmware gekkekoe/esphome-ecodan-hp
+# (https://github.com/gekkekoe/esphome-ecodan-hp). Der Block wird unten an
+# die eigene Geräte-YAML gehängt, die die Pakete von gekkekoe einbindet.
+# Er nutzt nur IDs aus diesen Paketen (dhw_temp, z1_room_temp,
+# heatpump_switch_force_dhw) und einen eigenen GPIO-Schalter in1_sperre
+# (IN1 über Optokoppler, siehe docs/REGELUNG.md).
+#
+# Verhalten:
+#   - 30 min ohne API-Verbindung -> Rückfall aktiv
+#   - Heizen: IN1 freigeben, Überhitzungsschutz Raum (sperren ab 23,5 °C,
+#     freigeben ab 22,5 °C)
+#   - Warmwasser: unter 35 °C "TWW erzwingen" ein, ab 45 °C aus
+#   - API wieder da -> Rückfall endet, eine selbst gestartete
+#     TWW-Ladung wird abgebrochen, HA übernimmt
+#
+# Geprüft mit ESPHome 2026.11.2, ESP32-S3, FTC4.
+# ---------------------------------------------------------------
+globals:
+  - id: ha_weg_minuten          # Minuten ohne HA-Verbindung
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: rueckfall_aktiv
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: rueckfall_tww_gestartet # TWW-Ladung vom Rückfall angestoßen
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+binary_sensor:
+  - platform: template
+    name: "Rückfall aktiv"
+    id: rueckfall_anzeige
+    icon: mdi:shield-alert
+    lambda: return id(rueckfall_aktiv);
+
+interval:
+  - interval: 1min
+    then:
+      - if:
+          condition:
+            api.connected:
+          then:
+            # HA ist da: Zähler zurück, Rückfall beenden
+            - lambda: id(ha_weg_minuten) = 0;
+            - if:
+                condition:
+                  lambda: return id(rueckfall_aktiv);
+                then:
+                  - logger.log:
+                      level: WARN
+                      format: "Rückfall beendet, HA wieder verbunden"
+                  - if:
+                      condition:
+                        lambda: return id(rueckfall_tww_gestartet);
+                      then:
+                        - switch.turn_off: heatpump_switch_force_dhw
+                  - lambda: |-
+                      id(rueckfall_aktiv) = false;
+                      id(rueckfall_tww_gestartet) = false;
+          else:
+            - lambda: |-
+                if (id(ha_weg_minuten) < 100000) id(ha_weg_minuten)++;
+            # nach 30 min ohne HA: Rückfall einschalten
+            - if:
+                condition:
+                  lambda: return id(ha_weg_minuten) >= 30 && !id(rueckfall_aktiv);
+                then:
+                  - logger.log:
+                      level: WARN
+                      format: "Rückfall aktiv: 30 min ohne HA"
+                  - lambda: id(rueckfall_aktiv) = true;
+            - if:
+                condition:
+                  lambda: return id(rueckfall_aktiv);
+                then:
+                  # Heizen: IN1 freigeben, Überhitzungsschutz am Raumfühler
+                  - if:
+                      condition:
+                        lambda: |-
+                          float t = id(z1_room_temp).state;
+                          return !isnan(t) && t >= 23.5;
+                      then:
+                        - switch.turn_on: in1_sperre
+                      else:
+                        - if:
+                            condition:
+                              lambda: |-
+                                float t = id(z1_room_temp).state;
+                                return isnan(t) || t <= 22.5;
+                            then:
+                              - switch.turn_off: in1_sperre
+                  # Warmwasser: unter 35 °C erzwingen, ab 45 °C beenden
+                  - if:
+                      condition:
+                        lambda: |-
+                          float t = id(dhw_temp).state;
+                          return !isnan(t) && t < 35.0 && !id(rueckfall_tww_gestartet);
+                      then:
+                        - switch.turn_on: heatpump_switch_force_dhw
+                        - lambda: id(rueckfall_tww_gestartet) = true;
+                  - if:
+                      condition:
+                        lambda: |-
+                          float t = id(dhw_temp).state;
+                          return id(rueckfall_tww_gestartet) && !isnan(t) && t >= 45.0;
+                      then:
+                        - switch.turn_off: heatpump_switch_force_dhw
+                        - lambda: id(rueckfall_tww_gestartet) = false;
