@@ -10,13 +10,26 @@ src/rc_settings.py                   Einstellungen anhand der Herstellertabelle
 src/dat_decoder.py                   SETTING/*.DAT: Records, Zeitprogramme
 src/log_decoder.py                   LOG/*.LOG: Report, Diff, Zeitreihe
 src/temperature_decoder.py           Rechenschicht: 0,5-°C-Kodierung
-tests/                               284 Tests
+tests/                               287 Tests
 docs/HOME_ASSISTANT.md               Werte aus HA holen und zuordnen
 docs/SD_TOOL.md                      was das Hersteller-Werkzeug preisgibt
 docs/DAT_FORMAT.md                   DAT-Format: Record-Struktur
 docs/LOG_FORMAT.md                   LOG-Format: Aufbau und Feldzuordnung
 docs/TEMPERATURE_DECODING.md         Temperaturkodierungen im Überblick
+docs/CN105.md                        CN105-Beobachtungen (Firmware gekkekoe)
+docs/REGELUNG.md                     Regelung über Home Assistant
+esphome/rueckfall.yaml               Rückfall im ESP bei HA-Ausfall
 ```
+
+## CN105 und Regelung
+
+Neben der SD-Karte liefert die FTC4 Live-Daten über die serielle
+Schnittstelle CN105. Dafür wird hier die ESPHome-Firmware
+[gekkekoe/esphome-ecodan-hp](https://github.com/gekkekoe/esphome-ecodan-hp)
+genutzt — Protokoll und Dekodierung stammen von dort, dieses Repository
+entwickelt sie nicht weiter. `docs/CN105.md` hält fest, was an einer FTC4 mit
+dieser Firmware beobachtet wurde, `docs/REGELUNG.md` beschreibt als
+Erfahrungsbericht die Regelung über Home Assistant.
 
 ## Alles auf einmal
 
