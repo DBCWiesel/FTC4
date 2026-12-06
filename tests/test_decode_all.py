@@ -128,3 +128,19 @@ class TestAgainstRealCard:
         assert "TEIL 2 -- BETRIEBSLOGS" in report
         assert "in Ordnung" in report
         assert "fehlerhaft" not in report
+
+
+def test_find_files_counts_each_file_once_with_windows_glob(card, monkeypatch):
+    """Unter Windows liefern ``*.LOG`` und ``*.log`` dieselben Dateien."""
+    from pathlib import Path
+
+    real_rglob = Path.rglob
+
+    def windows_rglob(self, pattern):
+        return real_rglob(self, pattern.upper())
+
+    monkeypatch.setattr(Path, "rglob", windows_rglob)
+    dats, logs, tests = find_files(card)
+    assert len(dats) == 2
+    assert len(logs) == 2
+    assert len(tests) == 1
