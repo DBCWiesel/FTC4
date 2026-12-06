@@ -35,6 +35,7 @@ import argparse
 import csv
 import datetime as dt
 import json
+import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -700,6 +701,24 @@ def load_names(path: "str | Path") -> Dict[str, str]:
 # CLI
 # ----------------------------------------------------------------------
 
+def unique_paths(paths: Iterable[Path]) -> List[Path]:
+    """Entfernt doppelte Pfade, Reihenfolge bleibt.
+
+    Unter Windows ist ``glob`` gross-/kleinschreibungsunabhaengig: ``*.LOG``
+    und ``*.log`` liefern dieselben Dateien, jede Datei kaeme doppelt.
+    Verglichen wird der aufgeloeste, per ``os.path.normcase`` normierte Pfad,
+    unter Linux bleiben ``a.LOG`` und ``a.log`` also zwei Dateien.
+    """
+    seen = set()
+    out: List[Path] = []
+    for path in paths:
+        key = os.path.normcase(str(Path(path).resolve()))
+        if key not in seen:
+            seen.add(key)
+            out.append(path)
+    return out
+
+
 def _collect_logs(paths: Iterable[str]) -> Tuple[List[FTC4Log], List[str]]:
     """Liest Logs ein und sammelt Meldungen zu uebersprungenen Dateien."""
     logs: List[FTC4Log] = []
@@ -707,7 +726,7 @@ def _collect_logs(paths: Iterable[str]) -> Tuple[List[FTC4Log], List[str]]:
     for entry in paths:
         path = Path(entry)
         if path.is_dir():
-            candidates = sorted(path.glob("*.LOG")) + sorted(path.glob("*.log"))
+            candidates = unique_paths(sorted(path.glob("*.LOG")) + sorted(path.glob("*.log")))
         else:
             candidates = [path]
         for candidate in candidates:

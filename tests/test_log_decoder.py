@@ -404,3 +404,31 @@ class TestAgainstRealLogs:
     def test_text_report_renders(self, real_logs):
         for path in real_logs:
             assert "FTC4-LOG" in render_text(FTC4Log.from_path(path))
+
+
+class TestCaseInsensitiveGlob:
+    """Unter Windows liefern ``*.LOG`` und ``*.log`` dieselben Dateien."""
+
+    def test_unique_paths_keeps_order_and_drops_duplicates(self, tmp_path):
+        from src.log_decoder import unique_paths
+
+        a, b = tmp_path / "a.LOG", tmp_path / "b.LOG"
+        assert unique_paths([a, b, a, b]) == [a, b]
+
+    def test_directory_is_read_once_with_windows_glob(
+        self, tmp_path, synthetic_log, monkeypatch
+    ):
+        from pathlib import Path
+
+        from src.log_decoder import _collect_logs
+
+        (tmp_path / "223619.LOG").write_bytes(synthetic_log)
+        real_glob = Path.glob
+
+        def windows_glob(self, pattern):
+            # Windows: Muster ohne Ruecksicht auf Gross-/Kleinschreibung
+            return real_glob(self, pattern.upper())
+
+        monkeypatch.setattr(Path, "glob", windows_glob)
+        logs, _ = _collect_logs([str(tmp_path)])
+        assert len(logs) == 1
